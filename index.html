@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>NftGifter</title>
+<script src="https://telegram.org"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f0f0f; color: #fff; margin: 0; padding: 12px; }
   .top { display: flex; justify-content: space-between; align-items: center; background: #1c1c1e; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; }
   .tabs { display: flex; gap: 6px; margin-bottom: 14px; background: #1c1c1e; padding: 4px; border-radius: 12px; }
-  .tab { flex: 1; padding: 10px 4px; background: transparent; color: #8e8e93; border: none; border-radius: 9px; font-weight: 600; font-size: 13px; }
+  .tab { flex: 1; padding: 10px 4px; background: transparent; color: #8e8e93; border: none; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer; }
   .tab.active { background: #2c2c2e; color: #fff; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .card { background: #1c1c1e; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
@@ -20,11 +21,14 @@
   .tg-ribbon { position: absolute; top: 8px; right: -22px; background: rgba(0,0,0,0.5); color: #fff; font-size: 9px; font-weight: 700; padding: 2px 24px; transform: rotate(45deg); z-index: 3; }
   .title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
   .sub { font-size: 11px; color: #8e8e93; margin-bottom: 8px; }
-  .price-row { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: #3390ec; margin-bottom: 8px; }
-  .btn { background: #3390ec; color: #fff; border: none; padding: 9px; border-radius: 10px; font-weight: 600; font-size: 13px; width: 100%; }
-  .btn:disabled { background: #2c2c2e; color: #636366; }
+  .price-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: #3390ec; margin-bottom: 8px; }
+  .diff-up { color: #30d158; font-size: 11px; }
+  .diff-down { color: #ff453a; font-size: 11px; }
+  .btn { background: #3390ec; color: #fff; border: none; padding: 9px; border-radius: 10px; font-weight: 600; font-size: 13px; width: 100%; cursor: pointer; }
+  .btn:disabled { background: #2c2c2e; color: #636366; cursor: default; }
   .btn-mint { background: #8774e1; margin-bottom: 5px; }
   .btn-sell { background: #30d158; color: #000; }
+  .btn-reset { background: #ff453a; color: #fff; margin-top: 12px; }
   .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none; align-items: flex-end; justify-content: center; z-index: 100; }
   .modal-bg.open { display: flex; }
   .modal { background: #1c1c1e; width: 100%; max-width: 440px; border-radius: 20px 20px 0 0; overflow: hidden; }
@@ -44,7 +48,10 @@
 <body>
 
 <div class="top">
-  <div>Баланс: <b style="color:#3390ec;font-size:18px;" id="bal">600</b> ⭐</div>
+  <div>
+    <div style="font-size:11px;color:#8e8e93;">День <span id="day-num">1</span></div>
+    <div>Баланс: <b style="color:#3390ec;font-size:18px;" id="bal">600</b> ⭐</div>
+  </div>
   <button class="btn" style="width:auto;padding:8px 14px;" onclick="day()">Новый день ⏭️</button>
 </div>
 
@@ -66,7 +73,7 @@
     </div>
     <div class="modal-body">
       <div class="prop-table">
-        <div class="prop-row"><span class="prop-k">Владелец</span><span class="prop-v">@you_trader</span></div>
+        <div class="prop-row"><span class="prop-k">Владелец</span><span class="prop-v" id="m-owner">@you_trader</span></div>
         <div class="prop-row"><span class="prop-k">Модель</span><span class="prop-v" id="m-mod"></span></div>
         <div class="prop-row"><span class="prop-k">Фон</span><span class="prop-v" id="m-bg"></span></div>
         <div class="prop-row"><span class="prop-k">Узор</span><span class="prop-v" id="m-sym"></span></div>
@@ -75,61 +82,139 @@
     </div>
   </div>
 </div>
-
 <script>
-var bal = 600;
-var page = 1;
-var inv = [];
+// Инициализация Telegram WebApp
+var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+var playerName = "@you_trader";
 
-var gifts = [
-  { id: "pepe", name: "Plush Pepe", p: 300, img: "Plush Pepe.webp" },
-  { id: "cap", name: "Durov's Cap", p: 180, img: "Durovs Cap.webp" },
-  { id: "cat", name: "Scared Cat", p: 100, img: "Scared Cat.webp" },
-  { id: "ring", name: "Signet Ring", p: 70, img: "Signet Ring.webp" },
-  { id: "bear", name: "Toy Bear", p: 25, img: "Toy Bear.webp" }
+if (tg) {
+  tg.ready();
+  tg.expand();
+  if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+    var u = tg.initDataUnsafe.user;
+    playerName = u.username ? "@" + u.username : (u.first_name || "Коллекционер");
+  }
+}
+
+function haptic(type) {
+  if (!tg || !tg.HapticFeedback) return;
+  if (type === "success" || type === "warning" || type === "error") {
+    tg.HapticFeedback.notificationOccurred(type);
+  } else {
+    tg.HapticFeedback.impactOccurred(type || "light");
+  }
+}
+
+// Базовые данные
+var defaultGifts = [
+  { id: "pepe", name: "Plush Pepe", p: 300, prevP: 300, img: "Plush Pepe.webp" },
+  { id: "cap", name: "Durov's Cap", p: 180, prevP: 180, img: "Durovs Cap.webp" },
+  { id: "cat", name: "Scared Cat", p: 100, prevP: 100, img: "Scared Cat.webp" },
+  { id: "ring", name: "Signet Ring", p: 70, prevP: 70, img: "Signet Ring.webp" },
+  { id: "bear", name: "Toy Bear", p: 25, prevP: 25, img: "Toy Bear.webp" }
 ];
- var bgs = [
-  { name: "Onyx Black", pct: "1.2%", css: "radial-gradient(circle, #3a3a3c 0%, #141416 100%)", mult: 2.8 },
-  { name: "Electric Indigo", pct: "2.5%", css: "radial-gradient(circle, #5e5ce6 0%, #242266 100%)", mult: 2.0 },
-  { name: "Emerald", pct: "4.0%", css: "radial-gradient(circle, #30d158 0%, #0d4a1e 100%)", mult: 1.6 },
-  { name: "Cyber Gold", pct: "0.8%", css: "radial-gradient(circle, #ffd60a 0%, #7d5800 100%)", mult: 3.8 },
-  { name: "Pacific Blue", pct: "5.5%", css: "radial-gradient(circle, #32ade6 0%, #0e3d54 100%)", mult: 1.4 }
+
+// w — вес выпадения (соответствует проценту редкости)
+var bgs = [
+  { name: "Pacific Blue", w: 5.5, pct: "5.5%", css: "radial-gradient(circle, #32ade6 0%, #0e3d54 100%)", mult: 1.0 },
+  { name: "Emerald", w: 4.0, pct: "4.0%", css: "radial-gradient(circle, #30d158 0%, #0d4a1e 100%)", mult: 1.25 },
+  { name: "Electric Indigo", w: 2.5, pct: "2.5%", css: "radial-gradient(circle, #5e5ce6 0%, #242266 100%)", mult: 1.6 },
+  { name: "Onyx Black", w: 1.2, pct: "1.2%", css: "radial-gradient(circle, #3a3a3c 0%, #141416 100%)", mult: 2.3 },
+  { name: "Cyber Gold", w: 0.8, pct: "0.8%", css: "radial-gradient(circle, #ffd60a 0%, #7d5800 100%)", mult: 3.2 }
 ];
 
 var models = [
-  { name: "Original", pct: "8.0%", m: 1.2 },
-  { name: "Gold Edition", pct: "1.5%", m: 2.2 },
-  { name: "Neon Glitch", pct: "2.0%", m: 1.8 },
-  { name: "Dark Knight", pct: "0.5%", m: 3.5 }
+  { name: "Original", w: 8.0, pct: "8.0%", m: 0.95 },
+  { name: "Neon Glitch", w: 2.0, pct: "2.0%", m: 1.45 },
+  { name: "Gold Edition", w: 1.5, pct: "1.5%", m: 1.9 },
+  { name: "Dark Knight", w: 0.5, pct: "0.5%", m: 3.0 }
 ];
 
 var symbols = [
-  { name: "Telegram Star", pct: "2.1%", icon: "⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ " },
-  { name: "Diamond", pct: "1.4%", icon: "💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ " },
-  { name: "Crown", pct: "0.9%", icon: "👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ " },
-  { name: "Lightning", pct: "3.2%", icon: "⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • " }
+  { name: "Lightning", w: 3.2, pct: "3.2%", icon: "⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • ⚡ • " },
+  { name: "Telegram Star", w: 2.1, pct: "2.1%", icon: "⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ ⭐ ✦ " },
+  { name: "Diamond", w: 1.4, pct: "1.4%", icon: "💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ 💎 ✧ " },
+  { name: "Crown", w: 0.9, pct: "0.9%", icon: "👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ 👑 ⋆ " }
 ];
 
+var STORAGE_KEY = "nftgifter_save_v1";
+var bal = 600;
+var dayCount = 1;
+var page = 1;
+var inv = [];
+var gifts = JSON.parse(JSON.stringify(defaultGifts));
 var market = [];
 
-function makeNft(g) {
-  var bg = bgs[Math.floor(Math.random() * bgs.length)];
-  var mod = models[Math.floor(Math.random() * models.length)];
-  var sym = symbols[Math.floor(Math.random() * symbols.length)];
+// Взвешенный рандом по весу w
+function pickWeighted(arr) {
+  var total = 0;
+  for (var i = 0; i < arr.length; i++) total += arr[i].w;
+  var r = Math.random() * total;
+  var acc = 0;
+  for (var j = 0; j < arr.length; j++) {
+    acc += arr[j].w;
+    if (r <= acc) return arr[j];
+  }
+  return arr[0];
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      bal: bal,
+      dayCount: dayCount,
+      inv: inv,
+      gifts: gifts,
+      market: market
+    }));
+  } catch (e) {}
+}
+
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    var data = JSON.parse(raw);
+    if (typeof data.bal === "number") bal = data.bal;
+    if (typeof data.dayCount === "number") dayCount = data.dayCount;
+    if (Array.isArray(data.inv)) inv = data.inv;
+    if (Array.isArray(data.gifts)) gifts = data.gifts;
+    if (Array.isArray(data.market)) market = data.market;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function resetGame() {
+  localStorage.removeItem(STORAGE_KEY);
+  bal = 600;
+  dayCount = 1;
+  inv = [];
+  gifts = JSON.parse(JSON.stringify(defaultGifts));
+  genMarket();
+  haptic("warning");
+  draw();
+}
+
+function makeNft(g, spent) {
+  var bg = pickWeighted(bgs);
+  var mod = pickWeighted(models);
+  var sym = pickWeighted(symbols);
   var num = Math.floor(Math.random() * 4500) + 1;
   return {
     id: g.id, name: g.name, baseP: g.p, img: g.img,
     nft: true, num: num, bg: bg, mod: mod, sym: sym,
-    mult: Math.round(bg.mult * mod.m * 10) / 10
+    mult: Math.round(bg.mult * mod.m * 100) / 100,
+    cost: spent || g.p
   };
 }
-
-function genMarket() {
+ function genMarket() {
   market = [];
   for (var i = 0; i < 4; i++) {
     var g = gifts[Math.floor(Math.random() * gifts.length)];
-    var item = makeNft(g);
-    item.ask = Math.floor(g.p * item.mult * (0.85 + Math.random() * 0.35));
+    var item = makeNft(g, 0);
+    item.ask = Math.max(15, Math.floor(g.p * item.mult * (0.85 + Math.random() * 0.4)));
     market.push(item);
   }
 }
@@ -137,6 +222,8 @@ function genMarket() {
 function openCard(source, idx) {
   var item = (source === 'market') ? market[idx] : inv[idx];
   if (!item || !item.nft) return;
+  haptic("light");
+  document.getElementById("m-owner").innerText = (source === 'market') ? "@market_seller" : playerName;
   document.getElementById("m-hero").style.background = item.bg.css;
   document.getElementById("m-pat").innerText = item.sym.icon.repeat(18);
   document.getElementById("m-img").src = item.img;
@@ -154,6 +241,7 @@ function closeModal(e) {
 
 function go(p) {
   page = p;
+  haptic("light");
   document.getElementById("tab1").className = p === 1 ? "tab active" : "tab";
   document.getElementById("tab2").className = p === 2 ? "tab active" : "tab";
   document.getElementById("tab3").className = p === 3 ? "tab active" : "tab";
@@ -163,16 +251,23 @@ function go(p) {
 function buy(i) {
   if (bal >= gifts[i].p) {
     bal -= gifts[i].p;
-    inv.push({ id: gifts[i].id, name: gifts[i].name, baseP: gifts[i].p, img: gifts[i].img, nft: false, mult: 1 });
+    inv.push({
+      id: gifts[i].id, name: gifts[i].name, baseP: gifts[i].p,
+      img: gifts[i].img, nft: false, mult: 1, cost: gifts[i].p
+    });
+    haptic("medium");
     draw();
   }
 }
 
 function buyNft(i) {
   if (bal >= market[i].ask) {
-    bal -= market[i].ask;
-    inv.push(market[i]);
+    var item = market[i];
+    bal -= item.ask;
+    item.cost = item.ask;
+    inv.push(item);
     market.splice(i, 1);
+    haptic("medium");
     draw();
   }
 }
@@ -180,20 +275,28 @@ function buyNft(i) {
 function mint(i) {
   if (bal >= 40 && !inv[i].nft) {
     bal -= 40;
-    inv[i] = makeNft({ id: inv[i].id, name: inv[i].name, p: inv[i].baseP, img: inv[i].img });
+    var totalSpent = (inv[i].cost || inv[i].baseP) + 40;
+    var minted = makeNft({ id: inv[i].id, name: inv[i].name, p: inv[i].baseP, img: inv[i].img }, totalSpent);
+    inv[i] = minted;
+    haptic(minted.mult >= 2.0 ? "success" : "medium");
     draw();
   }
 }
 
 function sell(i) {
-  bal += Math.floor(inv[i].baseP * inv[i].mult);
+  var val = Math.floor(inv[i].baseP * inv[i].mult);
+  var profit = val - (inv[i].cost || val);
+  bal += val;
   inv.splice(i, 1);
+  haptic(profit > 0 ? "success" : "light");
   draw();
 }
 
 function day() {
+  dayCount++;
   for (var i = 0; i < gifts.length; i++) {
-    gifts[i].p = Math.max(10, Math.floor(gifts[i].p * (0.8 + Math.random() * 0.5)));
+    gifts[i].prevP = gifts[i].p;
+    gifts[i].p = Math.max(10, Math.floor(gifts[i].p * (0.76 + Math.random() * 0.50)));
   }
   for (var j = 0; j < inv.length; j++) {
     for (var m = 0; m < gifts.length; m++) {
@@ -201,21 +304,40 @@ function day() {
     }
   }
   genMarket();
+  haptic("light");
   draw();
 }
 
 function draw() {
+  saveState();
   document.getElementById("bal").innerText = bal;
+  document.getElementById("day-num").innerText = dayCount;
   document.getElementById("cnt").innerText = inv.length;
   var out = "";
+
+  var minGiftPrice = Math.min.apply(null, gifts.map(function(g) { return g.p; }));
+  if (inv.length === 0 && bal < minGiftPrice) {
+    out += "<div style='background:#1c1c1e;padding:16px;border-radius:14px;text-align:center;margin-bottom:12px;'>" +
+      "<div style='font-weight:700;margin-bottom:4px;'>Звёзды закончились 😅</div>" +
+      "<div style='font-size:12px;color:#8e8e93;'>Не хватает даже на самый дешёвый подарок</div>" +
+      "<button class='btn btn-reset' onclick='resetGame()'>Начать заново (600 ⭐)</button></div>";
+  }
 
   if (page === 1) {
     out += "<div class='grid'>";
     for (var i = 0; i < gifts.length; i++) {
-      var dis = bal < gifts[i].p ? "disabled" : "";
-      out += "<div class='card'><div class='art-box'><img class='gift-img' src='" + gifts[i].img + "'></div>" +
-        "<div class='title'>" + gifts[i].name + "</div><div class='sub'>Обычный подарок</div>" +
-        "<div class='price-row'>" + gifts[i].p + " ⭐</div>" +
+      var g = gifts[i];
+      var dis = bal < g.p ? "disabled" : "";
+      var diffHtml = "";
+      if (g.prevP && g.p !== g.prevP) {
+        var pct = Math.round(((g.p - g.prevP) / g.prevP) * 100);
+        diffHtml = pct > 0
+          ? "<span class='diff-up'>▲ +" + pct + "%</span>"
+          : "<span class='diff-down'>▼ " + pct + "%</span>";
+      }
+      out += "<div class='card'><div class='art-box'><img class='gift-img' src='" + g.img + "'></div>" +
+        "<div class='title'>" + g.name + "</div><div class='sub'>Обычный подарок</div>" +
+        "<div class='price-row'><span>" + g.p + " ⭐</span>" + diffHtml + "</div>" +
         "<button class='btn' onclick='buy(" + i + ")' " + dis + ">Купить</button></div>";
     }
     out += "</div>";
@@ -223,19 +345,23 @@ function draw() {
 
   if (page === 2) {
     if (market.length === 0) {
-      out = "<p style='text-align:center;color:#8e8e93;'>Все NFT раскуплены! Нажми «Новый день»</p>";
+      out += "<p style='text-align:center;color:#8e8e93;'>Все NFT раскуплены! Нажми «Новый день»</p>";
     } else {
       out += "<div class='grid'>";
       for (var i = 0; i < market.length; i++) {
         var m = market[i];
         var dis = bal < m.ask ? "disabled" : "";
+        var fairVal = Math.floor(m.baseP * m.mult);
+        var dealTag = m.ask < fairVal
+          ? "<span class='diff-up'>Выгодно</span>"
+          : "";
         out += "<div class='card'><div class='art-box' onclick=\"openCard('market'," + i + ")\" style='background:" + m.bg.css + ";'>" +
           "<div class='tg-pattern'>" + m.sym.icon.repeat(10) + "</div>" +
           "<div class='tg-ribbon'>#" + m.num + "</div>" +
           "<img class='gift-img' src='" + m.img + "'></div>" +
           "<div class='title'>" + m.name + " #" + m.num + "</div>" +
           "<div class='sub'>" + m.mod.name + " • x" + m.mult + "</div>" +
-          "<div class='price-row' style='color:#ffd60a;'>" + m.ask + " ⭐</div>" +
+          "<div class='price-row' style='color:#ffd60a;'><span>" + m.ask + " ⭐</span>" + dealTag + "</div>" +
           "<button class='btn' onclick='buyNft(" + i + ")' " + dis + ">Купить</button></div>";
       }
       out += "</div>";
@@ -244,26 +370,32 @@ function draw() {
 
   if (page === 3) {
     if (inv.length === 0) {
-      out = "<p style='text-align:center;color:#8e8e93;'>У вас пока нет подарков</p>";
+      out += "<p style='text-align:center;color:#8e8e93;'>У вас пока нет подарков</p>";
     } else {
       out += "<div class='grid'>";
       for (var i = 0; i < inv.length; i++) {
         var x = inv[i];
         var val = Math.floor(x.baseP * x.mult);
+        var profit = val - (x.cost || val);
+        var profHtml = profit > 0
+          ? "<span class='diff-up'>+" + profit + "⭐</span>"
+          : (profit < 0 ? "<span class='diff-down'>" + profit + "⭐</span>" : "");
+
         if (x.nft) {
           out += "<div class='card'><div class='art-box' onclick=\"openCard('inv'," + i + ")\" style='background:" + x.bg.css + ";'>" +
             "<div class='tg-pattern'>" + x.sym.icon.repeat(10) + "</div>" +
             "<div class='tg-ribbon'>#" + x.num + "</div>" +
             "<img class='gift-img' src='" + x.img + "'></div>" +
             "<div class='title'>" + x.name + " #" + x.num + "</div>" +
-            "<div class='sub'>" + x.bg.name + " • " + val + " ⭐</div>" +
+            "<div class='sub' style='display:flex;justify-content:space-between;'><span>" + x.bg.name + " • x" + x.mult + "</span>" + profHtml + "</div>" +
             "<button class='btn btn-sell' onclick='sell(" + i + ")'>Продать за " + val + " ⭐</button></div>";
         } else {
           var disM = bal < 40 ? "disabled" : "";
           out += "<div class='card'><div class='art-box'><img class='gift-img' src='" + x.img + "'></div>" +
-            "<div class='title'>" + x.name + "</div><div class='sub'>Обычный • " + val + " ⭐</div>" +
+            "<div class='title'>" + x.name + "</div>" +
+            "<div class='sub' style='display:flex;justify-content:space-between;'><span>Обычный • " + val + " ⭐</span>" + profHtml + "</div>" +
             "<button class='btn btn-mint' onclick='mint(" + i + ")' " + disM + ">Улучшить (40⭐)</button>" +
-            "<button class='btn btn-sell' onclick='sell(" + i + ")'>Продать</button></div>";
+            "<button class='btn btn-sell' onclick='sell(" + i + ")'>Продать за " + val + " ⭐</button></div>";
         }
       }
       out += "</div>";
@@ -273,7 +405,9 @@ function draw() {
   document.getElementById("box").innerHTML = out;
 }
 
-genMarket();
+if (!loadState() || market.length === 0) {
+  genMarket();
+}
 draw();
 </script>
 </body>
